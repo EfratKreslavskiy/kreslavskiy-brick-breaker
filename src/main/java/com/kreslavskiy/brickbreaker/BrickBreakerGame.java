@@ -18,11 +18,13 @@ public class BrickBreakerGame {
     private static final int BRICK_HEIGHT = 22;
     private static final int BRICK_GAP = 8;
     private static final int BRICK_TOP = 76;
+    private static final int STARTING_LIVES = 3;
 
     private final Random random;
     private final List<Brick> bricks;
     private Paddle paddle;
     private Ball ball;
+    private int lives;
     private boolean leftPressed;
     private boolean rightPressed;
     private GameState gameState;
@@ -47,6 +49,24 @@ public class BrickBreakerGame {
             PADDLE_HEIGHT,
             7
         );
+        lives = STARTING_LIVES;
+        launchBallFromPaddle();
+
+        bricks.clear();
+        // Leave a 26 px left margin and start the brick rows 76 px below the header.
+        for (int row = 0; row < BRICK_ROWS; row++) {
+            for (int column = 0; column < BRICK_COLUMNS; column++) {
+                int x = 26 + column * (BRICK_WIDTH + BRICK_GAP);
+                int y = BRICK_TOP + row * (BRICK_HEIGHT + BRICK_GAP);
+                bricks.add(new Brick(x, y, BRICK_WIDTH, BRICK_HEIGHT, row));
+            }
+        }
+        leftPressed = false;
+        rightPressed = false;
+        gameState = GameState.PLAYING;
+    }
+
+    private void launchBallFromPaddle() {
         // Keep the ball on the paddle, away from its edges by one ball radius.
         double ballRadius = 9;
         double leftmostBallX = paddle.getX() + ballRadius;
@@ -62,18 +82,6 @@ public class BrickBreakerGame {
         double velocityX = launchSpeed * Math.sin(angle);
         double velocityY = -launchSpeed * Math.cos(angle);
         ball = new Ball(ballX, paddle.getY() - ballRadius, ballRadius, velocityX, velocityY);
-        bricks.clear();
-        // Leave a 26 px left margin and start the brick rows 76 px below the header.
-        for (int row = 0; row < BRICK_ROWS; row++) {
-            for (int column = 0; column < BRICK_COLUMNS; column++) {
-                int x = 26 + column * (BRICK_WIDTH + BRICK_GAP);
-                int y = BRICK_TOP + row * (BRICK_HEIGHT + BRICK_GAP);
-                bricks.add(new Brick(x, y, BRICK_WIDTH, BRICK_HEIGHT, row));
-            }
-        }
-        leftPressed = false;
-        rightPressed = false;
-        gameState = GameState.PLAYING;
     }
 
     public void update() {
@@ -97,7 +105,12 @@ public class BrickBreakerGame {
         checkBrickCollisions(previousX, previousY);
 
         if (ball.getY() - ball.getRadius() > BOARD_HEIGHT) {
-            gameState = GameState.LOST;
+            lives--;
+            if (lives == 0) {
+                gameState = GameState.LOST;
+            } else {
+                launchBallFromPaddle();
+            }
         } else if (bricks.isEmpty()) {
             gameState = GameState.WON;
         }
@@ -117,6 +130,10 @@ public class BrickBreakerGame {
 
     public int getBoardHeight() {
         return BOARD_HEIGHT;
+    }
+
+    public int getLives() {
+        return lives;
     }
 
     public List<Brick> getBricks() {

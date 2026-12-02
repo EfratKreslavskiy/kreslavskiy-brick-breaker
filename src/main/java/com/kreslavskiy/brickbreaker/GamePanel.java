@@ -64,6 +64,7 @@ public class GamePanel extends JPanel implements ActionListener, KeyListener {
         canvas.drawString("BRICKS LEFT  " + game.getBricks().size(), 28, 36);
         canvas.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
         canvas.setColor(new Color(145, 162, 199));
+        canvas.drawString("LIVES  " + game.getLives(), 360, 36);
         // Place the control hint 170 px from the right edge, aligned with the counter.
         canvas.drawString(
             "MOVE  ← →  /  A D",
