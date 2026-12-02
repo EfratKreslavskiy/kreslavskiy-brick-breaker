@@ -1,11 +1,16 @@
-### Project Name
+# Brick Breaker
 
-Add a description
+A simple object-oriented Brick Breaker game built with Java Swing.
 
-### Screenshots
+Move the paddle with the left/right arrow keys or **A**/**D**. Break every brick
+to win, and press **Space** to play again after winning or losing.
 
-Put screenshots here
+## Run
 
-#### Links
+With Java 17 or newer:
 
-- [name](http://url)
+```shell
+./gradlew run
+```
+
+On Windows, use `gradlew.bat run`.

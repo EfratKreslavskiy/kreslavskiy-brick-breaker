@@ -1,12 +1,17 @@
 plugins {
     id 'java'
+    id 'application'
 }
 
-group = 'org.example'
+group = 'com.kreslavskiy'
 version = '1.0-SNAPSHOT'
 
 repositories {
     mavenCentral()
+}
+
+application {
+    mainClass = 'com.kreslavskiy.brickbreaker.BrickBreaker'
 }
 
 dependencies {
