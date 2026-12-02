@@ -77,4 +77,70 @@ class BrickBreakerGameTest {
         assertEquals(3, game.getLives());
         assertTrue(game.isPlaying());
     }
+
+    @Test
+    void awardsOneHundredPointsForBreakingABrick() {
+        BrickBreakerGame game = new BrickBreakerGame(new Random(5));
+        Brick brick = game.getBricks().get(0);
+        Ball ball = game.getBall();
+        double brickCenterX = brick.getBounds().getCenterX();
+
+        ball.setPosition(brickCenterX, brick.getBounds().getY() - ball.getRadius() - 0.1);
+        ball.setVelocity(0, 1);
+        game.update();
+
+        assertEquals(100, game.getScore());
+        assertEquals(49, game.getBricks().size());
+    }
+
+    @Test
+    void endsAfterMoreThanFivePaddleHitsWithoutBreakingBricks() {
+        BrickBreakerGame game = new BrickBreakerGame(new Random(6));
+
+        for (int hit = 0; hit < 6; hit++) {
+            Ball ball = game.getBall();
+            ball.setPosition(
+                game.getPaddle().getBounds().getCenterX(),
+                game.getPaddle().getY() - ball.getRadius() - 0.1
+            );
+            ball.setVelocity(0, 1);
+            game.update();
+        }
+
+        assertEquals(60, game.getScore());
+        assertEquals(50, game.getBricks().size());
+        assertFalse(game.isPlaying());
+    }
+
+    @Test
+    void breakingBrickResetsPaddleHitLimit() {
+        BrickBreakerGame game = new BrickBreakerGame(new Random(8));
+
+        for (int hit = 0; hit < 5; hit++) {
+            Ball ball = game.getBall();
+            ball.setPosition(
+                game.getPaddle().getBounds().getCenterX(),
+                game.getPaddle().getY() - ball.getRadius() - 0.1
+            );
+            ball.setVelocity(0, 1);
+            game.update();
+        }
+
+        Brick brick = game.getBricks().get(0);
+        Ball ball = game.getBall();
+        ball.setPosition(brick.getBounds().getCenterX(), brick.getBounds().getY() - ball.getRadius() - 0.1);
+        ball.setVelocity(0, 1);
+        game.update();
+
+        ball = game.getBall();
+        ball.setPosition(
+            game.getPaddle().getBounds().getCenterX(),
+            game.getPaddle().getY() - ball.getRadius() - 0.1
+        );
+        ball.setVelocity(0, 1);
+        game.update();
+
+        assertEquals(160, game.getScore());
+        assertTrue(game.isPlaying());
+    }
 }

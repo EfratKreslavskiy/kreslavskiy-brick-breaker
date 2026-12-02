@@ -15,6 +15,8 @@ application {
 }
 
 dependencies {
+    implementation 'com.github.neuroph:neuroph-core:2.98'
+    implementation 'javax.visrec:visrec-api:1.0.5'
     testImplementation platform('org.junit:junit-bom:6.0.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -22,4 +24,12 @@ dependencies {
 
 test {
     useJUnitPlatform()
+}
+
+tasks.register('trainAgent', JavaExec) {
+    group = 'application'
+    description = 'Train a Neuroph paddle agent with a genetic algorithm.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.kreslavskiy.brickbreaker.GeneticAlgorithmTrainer'
+    args layout.buildDirectory.file('brick-breaker-best.nnet').get().asFile.absolutePath
 }

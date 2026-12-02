@@ -56,6 +56,11 @@ public class Ball {
         this.y = y;
     }
 
+    public void setVelocity(double velocityX, double velocityY) {
+        this.velocityX = velocityX;
+        this.velocityY = velocityY;
+    }
+
     public void bounceHorizontally() {
         velocityX = -velocityX;
     }
