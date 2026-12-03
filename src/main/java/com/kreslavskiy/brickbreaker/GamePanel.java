@@ -13,12 +13,7 @@ import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.geom.Rectangle2D;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.concurrent.ExecutionException;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
-import javax.swing.SwingWorker;
 import javax.swing.Timer;
 
 public class GamePanel extends JPanel implements ActionListener, KeyListener {
@@ -31,17 +26,17 @@ public class GamePanel extends JPanel implements ActionListener, KeyListener {
         new Color(93, 161, 255)
     };
 
-    private volatile BrickBreakerGame game;
+    private final BrickBreakerGame game;
     private final Timer timer;
-    private SwingWorker<GeneticAlgorithmTrainer.TrainingResult, GeneticAlgorithmTrainer.TrainingProgress>
-        trainingWorker;
-    private GeneticAlgorithmTrainer.TrainingProgress trainingProgress;
-    private boolean trainingRunning;
-    private boolean trainingComplete;
-    private String trainingError;
+    private final NeurophPaddleAgent paddleAgent;
 
     public GamePanel() {
+        this(null);
+    }
+
+    GamePanel(NeurophPaddleAgent paddleAgent) {
         game = new BrickBreakerGame();
+        this.paddleAgent = paddleAgent;
         setPreferredSize(new Dimension(game.getBoardWidth(), game.getBoardHeight()));
         setBackground(BACKGROUND);
         setFocusable(true);
@@ -49,7 +44,6 @@ public class GamePanel extends JPanel implements ActionListener, KeyListener {
         // A 16 ms tick is approximately 60 game updates per second.
         timer = new Timer(16, this);
         timer.start();
-        SwingUtilities.invokeLater(this::startTraining);
     }
 
     @Override
@@ -63,7 +57,7 @@ public class GamePanel extends JPanel implements ActionListener, KeyListener {
             drawBricks(canvas, displayedGame);
             drawPaddle(canvas, displayedGame);
             drawBall(canvas, displayedGame);
-            if (!trainingRunning && !trainingComplete && !displayedGame.isPlaying()) {
+            if (!displayedGame.isPlaying()) {
                 drawEndScreen(canvas, displayedGame);
             }
         }
@@ -82,11 +76,8 @@ public class GamePanel extends JPanel implements ActionListener, KeyListener {
         canvas.drawString("SCORE  " + displayedGame.getScore(), 250, 36);
         canvas.drawString("LIVES  " + displayedGame.getLives(), 430, 36);
         // Place the control hint 170 px from the right edge, aligned with the counter.
-        canvas.drawString(
-            "MOVE  ← →  /  A D",
-            displayedGame.getBoardWidth() - 170,
-            35
-        );
+        String controls = paddleAgent == null ? "MOVE  ← →  /  A D" : "AI PLAYER";
+        canvas.drawString(controls, displayedGame.getBoardWidth() - 170, 35);
 
         // The 1 px divider sits 50 px down, leaving 24 px margins on each side.
         canvas.setColor(new Color(56, 70, 105));
@@ -94,82 +85,19 @@ public class GamePanel extends JPanel implements ActionListener, KeyListener {
         canvas.drawLine(24, 50, displayedGame.getBoardWidth() - 24, 50);
         canvas.setColor(new Color(145, 162, 199));
         canvas.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        canvas.setColor(trainingError == null ? new Color(145, 162, 199) : new Color(255, 130, 130));
-        if (trainingError != null) {
-            canvas.drawString("NN training failed: " + trainingError, 28, displayedGame.getBoardHeight() - 12);
-        } else if (trainingRunning && trainingProgress != null) {
+        if (paddleAgent != null) {
             canvas.drawString(
-                "NN running: generation " + trainingProgress.getGeneration()
-                    + "/" + trainingProgress.getGenerationCount()
-                    + " | network " + trainingProgress.getNetworksEvaluatedInGeneration()
-                    + "/" + trainingProgress.getPopulationSize()
-                    + " | best score " + trainingProgress.getOverallBestScore(),
-                28,
-                displayedGame.getBoardHeight() - 12
-            );
-        } else if (trainingRunning) {
-            canvas.drawString("Neural network training starting...", 28, displayedGame.getBoardHeight() - 12);
-        } else if (trainingComplete) {
-            canvas.drawString(
-                "Training complete; best network saved. Press N to run again.",
+                "Playing saved trained network",
                 28,
                 displayedGame.getBoardHeight() - 12
             );
         } else {
-            canvas.drawString("Press N to train the neural network", 28, displayedGame.getBoardHeight() - 12);
+            canvas.drawString(
+                "Press Space to restart after a game",
+                28,
+                displayedGame.getBoardHeight() - 12
+            );
         }
-    }
-
-    public void startTraining() {
-        if (trainingRunning) {
-            return;
-        }
-        trainingRunning = true;
-        trainingComplete = false;
-        trainingProgress = null;
-        trainingError = null;
-        trainingWorker = new SwingWorker<
-            GeneticAlgorithmTrainer.TrainingResult,
-            GeneticAlgorithmTrainer.TrainingProgress
-        >() {
-            @Override
-            protected GeneticAlgorithmTrainer.TrainingResult doInBackground() throws Exception {
-                Path networkPath = Path.of("build", "brick-breaker-best.nnet");
-                return new GeneticAlgorithmTrainer().train(
-                    networkPath,
-                    this::publish,
-                    trainingGame -> game = trainingGame
-                );
-            }
-
-            @Override
-            protected void process(List<GeneticAlgorithmTrainer.TrainingProgress> updates) {
-                if (!updates.isEmpty()) {
-                    trainingProgress = updates.get(updates.size() - 1);
-                    repaint();
-                }
-            }
-
-            @Override
-            protected void done() {
-                try {
-                    get();
-                    trainingComplete = true;
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                    trainingError = "Training was interrupted.";
-                    trainingComplete = true;
-                } catch (ExecutionException exception) {
-                    Throwable cause = exception.getCause();
-                    trainingError = cause.getMessage() == null ? cause.toString() : cause.getMessage();
-                    trainingComplete = true;
-                }
-                trainingRunning = false;
-                repaint();
-            }
-        };
-        trainingWorker.execute();
-        repaint();
     }
 
     private void drawBricks(Graphics2D canvas, BrickBreakerGame displayedGame) {
@@ -258,31 +186,32 @@ public class GamePanel extends JPanel implements ActionListener, KeyListener {
 
     @Override
     public void actionPerformed(ActionEvent event) {
-        if (!trainingRunning && !trainingComplete) {
-            game.update();
+        if (paddleAgent != null && game.isPlaying()) {
+            NeurophPaddleAgent.Action action = paddleAgent.chooseAction(game);
+            game.setPaddleMovingLeft(action == NeurophPaddleAgent.Action.LEFT);
+            game.setPaddleMovingRight(action == NeurophPaddleAgent.Action.RIGHT);
         }
+        game.update();
         repaint();
     }
 
     @Override
     public void keyPressed(KeyEvent event) {
         int key = event.getKeyCode();
-        if (key == KeyEvent.VK_N && !trainingRunning) {
-            startTraining();
-        } else if (trainingRunning || trainingComplete) {
+        if (key == KeyEvent.VK_SPACE && !game.isPlaying()) {
+            game.restart();
+        } else if (paddleAgent != null) {
             return;
         } else if (key == KeyEvent.VK_LEFT || key == KeyEvent.VK_A) {
             game.setPaddleMovingLeft(true);
         } else if (key == KeyEvent.VK_RIGHT || key == KeyEvent.VK_D) {
             game.setPaddleMovingRight(true);
-        } else if (key == KeyEvent.VK_SPACE && !game.isPlaying()) {
-            game.restart();
         }
     }
 
     @Override
     public void keyReleased(KeyEvent event) {
-        if (trainingRunning || trainingComplete) {
+        if (paddleAgent != null) {
             return;
         }
         int key = event.getKeyCode();

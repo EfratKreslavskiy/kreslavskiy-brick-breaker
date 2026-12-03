@@ -33,3 +33,11 @@ tasks.register('trainAgent', JavaExec) {
     mainClass = 'com.kreslavskiy.brickbreaker.GeneticAlgorithmTrainer'
     args layout.buildDirectory.file('brick-breaker-best.nnet').get().asFile.absolutePath
 }
+
+tasks.register('playTrainedAgent', JavaExec) {
+    group = 'application'
+    description = 'Play Brick Breaker using the most recently trained Neuroph agent.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.kreslavskiy.brickbreaker.TrainedNeuralNetworkPlayer'
+    args layout.buildDirectory.file('brick-breaker-best.nnet').get().asFile.absolutePath
+}

@@ -7,22 +7,17 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Random;
-import java.util.function.Consumer;
 import org.neuroph.core.NeuralNetwork;
 import org.neuroph.nnet.MultiLayerPerceptron;
 import org.neuroph.util.TransferFunctionType;
 
 public class GeneticAlgorithmTrainer {
     private static final int POPULATION_SIZE = 1000;
-    private static final int GENERATION_COUNT = 30;
+    private static final int GENERATION_COUNT = 75;
     private static final int INPUT_COUNT = 6;
     private static final int HIDDEN_NEURON_COUNT = 8;
     private static final int OUTPUT_COUNT = 3;
-    private static final int LEFT_OUTPUT = 0;
-    private static final int RIGHT_OUTPUT = 1;
     private static final int MAX_GAME_TICKS = 5000;
-    private static final int GAME_VIEW_UPDATE_INTERVAL = 10;
-    private static final int PROGRESS_UPDATE_INTERVAL = 10;
     private static final int ELITE_COUNT = 50;
     private static final int TOURNAMENT_SIZE = 5;
     private static final double MUTATION_RATE = 0.1;
@@ -36,6 +31,7 @@ public class GeneticAlgorithmTrainer {
     private final int maxGameTicks;
     private final Random random;
     private final NeuralNetwork<?> neuralNetwork;
+    private final NeurophPaddleAgent paddleAgent;
 
     public GeneticAlgorithmTrainer() {
         this(POPULATION_SIZE, GENERATION_COUNT, MAX_GAME_TICKS, DEFAULT_RANDOM_SEED);
@@ -54,6 +50,7 @@ public class GeneticAlgorithmTrainer {
         );
         neuralNetwork.setLabel("Brick Breaker Paddle Agent");
         neuralNetwork.setOutputLabels(new String[] {"Left", "Right", "Stay"});
+        paddleAgent = new NeurophPaddleAgent(neuralNetwork);
     }
 
     public static void main(String[] args) throws IOException {
@@ -64,43 +61,18 @@ public class GeneticAlgorithmTrainer {
     }
 
     public TrainingResult train(Path outputPath) throws IOException {
-        return train(outputPath, progress -> { }, game -> { });
-    }
-
-    public TrainingResult train(Path outputPath, Consumer<TrainingProgress> progressListener)
-        throws IOException {
-        return train(outputPath, progressListener, game -> { });
-    }
-
-    public TrainingResult train(
-        Path outputPath,
-        Consumer<TrainingProgress> progressListener,
-        Consumer<BrickBreakerGame> gameListener
-    ) throws IOException {
         Individual[] population = createInitialPopulation();
         Individual best = null;
         int bestGeneration = 0;
-        int bestScore = 0;
 
         for (int generation = 1; generation <= generationCount; generation++) {
-            evaluate(population, generation, bestScore, progressListener, gameListener);
+            evaluate(population);
             Arrays.sort(population, Comparator.comparingInt(Individual::getFitness).reversed());
             if (best == null || population[0].fitness > best.fitness) {
                 best = population[0].copy();
                 bestGeneration = generation;
-                bestScore = best.fitness;
             }
 
-            progressListener.accept(new TrainingProgress(
-                generation,
-                generationCount,
-                populationSize,
-                populationSize,
-                generation * populationSize,
-                generationCount * populationSize,
-                population[0].fitness,
-                best.fitness
-            ));
             System.out.printf(
                 "Generation %d/%d: best score %d, overall best %d%n",
                 generation,
@@ -139,83 +111,20 @@ public class GeneticAlgorithmTrainer {
         return population;
     }
 
-    private void evaluate(
-        Individual[] population,
-        int generation,
-        int bestPreviousScore,
-        Consumer<TrainingProgress> progressListener,
-        Consumer<BrickBreakerGame> gameListener
-    ) {
-        int generationBestScore = 0;
-        for (int index = 0; index < population.length; index++) {
-            Individual individual = population[index];
+    private void evaluate(Individual[] population) {
+        for (Individual individual : population) {
             neuralNetwork.setWeights(individual.weights);
             BrickBreakerGame game = new BrickBreakerGame(new Random(EPISODE_RANDOM_SEED));
-            gameListener.accept(game);
             int tick = 0;
             while (game.isPlaying() && tick < maxGameTicks) {
-                double[] input = createInputs(game);
-                neuralNetwork.setInput(input);
-                neuralNetwork.calculate();
-                int action = getBestOutputIndex(neuralNetwork.getOutput());
-                game.setPaddleMovingLeft(action == LEFT_OUTPUT);
-                game.setPaddleMovingRight(action == RIGHT_OUTPUT);
+                NeurophPaddleAgent.Action action = paddleAgent.chooseAction(game);
+                game.setPaddleMovingLeft(action == NeurophPaddleAgent.Action.LEFT);
+                game.setPaddleMovingRight(action == NeurophPaddleAgent.Action.RIGHT);
                 game.update();
                 tick++;
-                if (tick % GAME_VIEW_UPDATE_INTERVAL == 0) {
-                    gameListener.accept(game);
-                }
             }
             individual.fitness = game.getScore();
-            generationBestScore = Math.max(generationBestScore, individual.fitness);
-
-            int networksEvaluated = index + 1;
-            if (networksEvaluated % PROGRESS_UPDATE_INTERVAL == 0
-                || networksEvaluated == population.length) {
-                progressListener.accept(new TrainingProgress(
-                    generation,
-                    generationCount,
-                    networksEvaluated,
-                    populationSize,
-                    (generation - 1) * populationSize + networksEvaluated,
-                    generationCount * populationSize,
-                    generationBestScore,
-                    Math.max(bestPreviousScore, generationBestScore)
-                ));
-            }
         }
-    }
-
-    private double[] createInputs(BrickBreakerGame game) {
-        Ball ball = game.getBall();
-        Paddle paddle = game.getPaddle();
-        // Normalize positions and velocities to keep the six sensor values in the [-1, 1] range.
-        return new double[] {
-            normalizePosition(ball.getX(), game.getBoardWidth()),
-            normalizePosition(ball.getY(), game.getBoardHeight()),
-            normalizePosition(paddle.getX(), game.getBoardWidth()),
-            normalizePosition(paddle.getY(), game.getBoardHeight()),
-            normalizeVelocity(ball.getVelocityX()),
-            normalizeVelocity(ball.getVelocityY())
-        };
-    }
-
-    private double normalizePosition(double position, int dimension) {
-        return position * 2 / dimension - 1;
-    }
-
-    private double normalizeVelocity(double velocity) {
-        return Math.max(-1, Math.min(1, velocity / 8));
-    }
-
-    private int getBestOutputIndex(double[] output) {
-        int bestIndex = 0;
-        for (int index = 1; index < output.length; index++) {
-            if (output[index] > output[bestIndex]) {
-                bestIndex = index;
-            }
-        }
-        return bestIndex;
     }
 
     private Individual[] createNextGeneration(Individual[] population) {
@@ -276,69 +185,6 @@ public class GeneticAlgorithmTrainer {
             Individual copy = new Individual(weights.clone());
             copy.fitness = fitness;
             return copy;
-        }
-    }
-
-    public static class TrainingProgress {
-        private final int generation;
-        private final int generationCount;
-        private final int networksEvaluatedInGeneration;
-        private final int populationSize;
-        private final int totalNetworksEvaluated;
-        private final int totalNetworkCount;
-        private final int generationBestScore;
-        private final int overallBestScore;
-
-        TrainingProgress(
-            int generation,
-            int generationCount,
-            int networksEvaluatedInGeneration,
-            int populationSize,
-            int totalNetworksEvaluated,
-            int totalNetworkCount,
-            int generationBestScore,
-            int overallBestScore
-        ) {
-            this.generation = generation;
-            this.generationCount = generationCount;
-            this.networksEvaluatedInGeneration = networksEvaluatedInGeneration;
-            this.populationSize = populationSize;
-            this.totalNetworksEvaluated = totalNetworksEvaluated;
-            this.totalNetworkCount = totalNetworkCount;
-            this.generationBestScore = generationBestScore;
-            this.overallBestScore = overallBestScore;
-        }
-
-        public int getGeneration() {
-            return generation;
-        }
-
-        public int getGenerationCount() {
-            return generationCount;
-        }
-
-        public int getNetworksEvaluatedInGeneration() {
-            return networksEvaluatedInGeneration;
-        }
-
-        public int getPopulationSize() {
-            return populationSize;
-        }
-
-        public int getTotalNetworksEvaluated() {
-            return totalNetworksEvaluated;
-        }
-
-        public int getTotalNetworkCount() {
-            return totalNetworkCount;
-        }
-
-        public int getGenerationBestScore() {
-            return generationBestScore;
-        }
-
-        public int getOverallBestScore() {
-            return overallBestScore;
         }
     }
 
