@@ -19,12 +19,17 @@ public class BrickBreakerGame {
     private static final int BRICK_GAP = 8;
     private static final int BRICK_TOP = 76;
     private static final int STARTING_LIVES = 3;
+    private static final int BRICK_HIT_SCORE = 100;
+    private static final int PADDLE_HIT_SCORE = 10;
+    private static final int MAX_PADDLE_HITS_WITHOUT_BRICK = 5;
 
     private final Random random;
     private final List<Brick> bricks;
     private Paddle paddle;
     private Ball ball;
     private int lives;
+    private int score;
+    private int paddleHitsWithoutBrick;
     private boolean leftPressed;
     private boolean rightPressed;
     private GameState gameState;
@@ -50,6 +55,8 @@ public class BrickBreakerGame {
             7
         );
         lives = STARTING_LIVES;
+        score = 0;
+        paddleHitsWithoutBrick = 0;
         launchBallFromPaddle();
 
         bricks.clear();
@@ -84,7 +91,7 @@ public class BrickBreakerGame {
         ball = new Ball(ballX, paddle.getY() - ballRadius, ballRadius, velocityX, velocityY);
     }
 
-    public void update() {
+    public synchronized void update() {
         if (gameState != GameState.PLAYING) {
             return;
         }
@@ -111,6 +118,8 @@ public class BrickBreakerGame {
             } else {
                 launchBallFromPaddle();
             }
+        } else if (paddleHitsWithoutBrick > MAX_PADDLE_HITS_WITHOUT_BRICK) {
+            gameState = GameState.LOST;
         } else if (bricks.isEmpty()) {
             gameState = GameState.WON;
         }
@@ -134,6 +143,10 @@ public class BrickBreakerGame {
 
     public int getLives() {
         return lives;
+    }
+
+    public int getScore() {
+        return score;
     }
 
     public List<Brick> getBricks() {
@@ -180,6 +193,8 @@ public class BrickBreakerGame {
             hitPosition = Math.max(-1, Math.min(1, hitPosition));
             ball.setPosition(ball.getX(), paddle.getY() - ball.getRadius());
             ball.bounceOffPaddle(hitPosition);
+            score += PADDLE_HIT_SCORE;
+            paddleHitsWithoutBrick++;
         }
     }
 
@@ -198,6 +213,8 @@ public class BrickBreakerGame {
                 } else {
                     ball.bounceVertically();
                 }
+                score += BRICK_HIT_SCORE;
+                paddleHitsWithoutBrick = 0;
                 iterator.remove();
                 break;
             }
